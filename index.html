@@ -82,6 +82,15 @@
   @media (max-width:560px){ .costline{grid-template-columns:1fr 1fr} }
   .big{font-size:28px;font-weight:800}
   .filters select{width:auto}
+  .quick{background:var(--accent-soft);border-radius:10px;padding:12px;margin-bottom:14px}
+  .quick textarea{min-height:60px}
+  .tag{font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;margin-left:6px;vertical-align:middle}
+  .tag.ok{background:var(--in-soft);color:var(--in)} .tag.unv{background:var(--warn-soft);color:var(--warn)}
+  .ah{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+  .ah summary{cursor:pointer;font-weight:700;list-style:none}
+  .ah summary::-webkit-details-marker{display:none}
+  .feeline{font-size:13px;color:var(--ink-soft);margin-top:4px}
+  .suggest{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--accent-soft);border-radius:10px;padding:10px 12px;margin-top:10px}
 </style>
 </head>
 <body>
@@ -133,6 +142,11 @@
         <button id="cancelEdit">Back</button>
       </div>
       <form id="carForm" autocomplete="off">
+        <div class="quick">
+          <label><b>Quick fill:</b> paste the auction link, or the whole listing page (press and hold → Select all → Copy)
+            <textarea id="quickText" placeholder="https://www.gobid.co.za/item/…  or paste the page text"></textarea></label>
+          <div class="row" style="margin-top:8px"><button type="button" class="primary small" id="quickFill">Fill in from paste</button><span class="note" id="quickMsg"></span></div>
+        </div>
         <h3 style="font-size:15px;margin:4px 0 8px">The car</h3>
         <div class="grid g2">
           <label>Year <input name="year" type="number" inputmode="numeric" placeholder="2015"></label>
@@ -146,20 +160,24 @@
         <h3 style="font-size:15px;margin:16px 0 8px">Auction</h3>
         <div class="grid g2">
           <label>Status <select name="status"></select></label>
-          <label>Auction house <input name="auction" type="text" list="auctionList" placeholder="GoBid"></label>
+          <label>Auction house <select name="auction"></select><span class="feeline" id="auctionFees"></span></label>
           <label>Lot / item number <input name="lot" type="text" placeholder="LXVMVWEJ"></label>
           <label>Listing link <input name="link" type="text" placeholder="https://…"></label>
           <label>Source <select name="source"><option>Bank repo</option><option>Fleet</option><option>Dealer / trade-in</option><option>Deceased estate</option><option>Insurance / salvage</option><option>Unknown</option></select></label>
           <label>Viewed or had report? <select name="inspected"><option value="no">No — blind buy</option><option value="viewed">Viewed in person</option><option value="report">Condition / DEKRA report</option></select></label>
           <label>Estimated retail value (R) <input name="retail" type="number" inputmode="decimal"></label>
           <label>My max bid (R) <input name="maxBid" type="number" inputmode="decimal"></label>
+          <label>Current bid (R) <input name="currentBid" type="number" inputmode="decimal"></label>
+          <label>Auction closes <input name="closes" type="datetime-local"></label>
         </div>
+        <div id="suggestBox"></div>
 
         <h3 style="font-size:15px;margin:16px 0 8px">Purchase</h3>
         <div class="grid g2">
           <label>Date bought <input name="buyDate" type="date"></label>
           <label>Hammer price (R) <input name="hammer" type="number" inputmode="decimal"></label>
           <label>Buyer's commission (%) <input name="commPct" type="number" inputmode="decimal" step="0.1"></label>
+          <label>Minimum commission (R) <input name="minComm" type="number" inputmode="decimal"></label>
           <label>Admin / doc fee (R) <input name="adminFee" type="number" inputmode="decimal"></label>
           <label><input name="vatOnComm" type="checkbox"> Add 15% VAT on commission &amp; admin</label>
           <label><input name="vatOnHammer" type="checkbox"> Add 15% VAT on hammer price</label>
@@ -196,9 +214,11 @@
       <h2>What's my maximum bid?</h2>
       <p class="note">Works backwards from what you can sell it for, so the profit you want is still there after fees and repairs.</p>
       <div class="grid g2" id="calcForm">
-        <label>Realistic selling price (R) <input id="cSale" type="number" inputmode="decimal" placeholder="92000"></label>
+        <label>Auction house <select id="cAuction"></select></label>
+        <label>Realistic selling price (R) — fills from retail × your sell % <input id="cSale" type="number" inputmode="decimal" placeholder="92000"></label>
         <label>Profit I want (R) <input id="cProfit" type="number" inputmode="decimal"></label>
         <label>Buyer's commission (%) <input id="cComm" type="number" inputmode="decimal" step="0.1"></label>
+        <label>Minimum commission (R) <input id="cMinComm" type="number" inputmode="decimal"></label>
         <label>Admin / doc fee (R) <input id="cAdmin" type="number" inputmode="decimal"></label>
         <label>Transfer, roadworthy, licence (R) <input id="cPaper" type="number" inputmode="decimal"></label>
         <label>Expected repairs / valet / tyres (R) <input id="cRepairs" type="number" inputmode="decimal"></label>
@@ -214,17 +234,23 @@
   <!-- SETTINGS -->
   <section id="tab-settings" class="hidden">
     <div class="card">
-      <h2>Defaults for new cars</h2>
-      <p class="note">Check each auction house's terms — fees differ. These just pre-fill new cars and the calculator.</p>
+      <h2>Auction houses &amp; fees</h2>
+      <p class="note">Pick an auction house on a car and its fees fill in automatically. Fees marked <span class="tag unv">unconfirmed</span> are estimates — open the auction's terms (or ask the branch), correct them here and tick <b>Confirmed</b>.</p>
+      <div id="ahList"></div>
+      <div class="row"><button id="addAh">+ Add auction house</button><span class="note" id="ahMsg"></span></div>
+    </div>
+    <div class="card">
+      <h2>My flipping rules</h2>
+      <p class="note">Used for the suggested max bid on every car and in the calculator.</p>
       <div class="grid g2">
-        <label>Buyer's commission (%) <input id="sComm" type="number" step="0.1"></label>
-        <label>Admin / doc fee (R) <input id="sAdmin" type="number"></label>
-        <label>Transfer, roadworthy, licence (R) <input id="sPaper" type="number"></label>
         <label>Target profit per flip (R) <input id="sProfit" type="number"></label>
-        <label>Risk buffer per car (R) <input id="sBuffer" type="number"></label>
-        <label><input id="sVatComm" type="checkbox"> VAT on commission &amp; admin by default</label>
+        <label>I expect to sell at (% of retail value) <input id="sSellPct" type="number"></label>
+        <label>Transfer, roadworthy, licence (R) <input id="sPaper" type="number"></label>
+        <label>Usual repairs / valet / tyres (R) <input id="sRepairs" type="number"></label>
+        <label>Risk buffer — viewed / report (R) <input id="sBuffer" type="number"></label>
+        <label>Risk buffer — blind buy (R) <input id="sBufferBlind" type="number"></label>
       </div>
-      <div class="row" style="margin-top:12px"><button class="primary" id="saveSettings">Save defaults</button><span id="savedMsg" class="note"></span></div>
+      <div class="row" style="margin-top:12px"><button class="primary" id="saveSettings">Save rules</button><span id="savedMsg" class="note"></span></div>
     </div>
     <div class="card">
       <h2>Backup</h2>
@@ -243,10 +269,6 @@
   </section>
 </main>
 
-<datalist id="auctionList">
-  <option value="GoBid"><option value="Aucor"><option value="Michael James"><option value="MFC (Nedbank) repo">
-  <option value="BMW Financial Services repo"><option value="Absa trade centre"><option value="WeBuyCars"><option value="Private sale">
-</datalist>
 
 <script>
 (() => {
@@ -254,14 +276,33 @@
   const STATUSES = ['Watching','Bought','Fixing','Listed','Sold','Lost','Passed'];
   const COST_TYPES = ['Repairs','Service','Tyres','Valet / detailing','Transfer & registration','Roadworthy','Licence','Towing / transport','Storage','Advertising','Other'];
   const VAT = 0.15;
-  const DEFAULTS = { commPct:10, adminFee:3000, paperwork:3000, targetProfit:12000, buffer:8000, vatOnComm:true };
+  const DEFAULTS = { paperwork:3000, repairs:5000, targetProfit:12000, sellPct:92, buffer:8000, bufferBlind:15000 };
+  // Fee presets. Only figures we could find a source for are noted; everything else is a placeholder to confirm.
+  const PRESET_AUCTIONS = [
+    { name:'GoBid', domains:'gobid.co.za', commPct:10, minComm:0, adminFee:3000, vatOnFees:true, storagePerDay:0, freeDays:0, payDays:2, verified:false,
+      notes:'Placeholder figures — check the fees on the listing / GoBid terms and correct.' },
+    { name:'Aucor', domains:'aucor.com', commPct:10, minComm:0, adminFee:2600, vatOnFees:true, storagePerDay:0, freeDays:0, payDays:2, verified:false,
+      notes:'10% + R2 600 doc fee + VAT seen in one Aucor catalogue — confirm for each sale.' },
+    { name:'Michael James', domains:'michaeljames', commPct:10, minComm:0, adminFee:3000, vatOnFees:true, storagePerDay:0, freeDays:0, payDays:2, verified:false,
+      notes:'Placeholder figures — confirm with Michael James.' },
+    { name:'WeBuyCars', domains:'webuycars.co.za', commPct:0, minComm:0, adminFee:0, vatOnFees:true, storagePerDay:0, freeDays:0, payDays:1, verified:false,
+      notes:'Placeholder — check WeBuyCars buyer fees and enter them.' },
+    { name:'Other auction', domains:'', commPct:10, minComm:0, adminFee:3000, vatOnFees:true, storagePerDay:0, freeDays:0, payDays:2, verified:false,
+      notes:'Generic estimate for an auction house not listed.' },
+    { name:'Private sale', domains:'autotrader.co.za cars.co.za facebook.com gumtree.co.za', commPct:0, minComm:0, adminFee:0, vatOnFees:false, storagePerDay:0, freeDays:0, payDays:0, verified:true,
+      notes:'No auction fees.' }
+  ];
 
   let S = load();
   let editingId = null;
 
   function load(){
-    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.cars)) return { cars:s.cars, settings:{...DEFAULTS, ...(s.settings||{})} }; } catch(e){}
-    return { cars:[], settings:{...DEFAULTS} };
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.cars)) return normalise(s); } catch(e){}
+    return normalise({});
+  }
+  function normalise(d){
+    return { cars: Array.isArray(d.cars) ? d.cars : [], settings:{...DEFAULTS, ...(d.settings||{})},
+      auctions: Array.isArray(d.auctions) && d.auctions.length ? d.auctions : JSON.parse(JSON.stringify(PRESET_AUCTIONS)) };
   }
   function save(){ localStorage.setItem(KEY, JSON.stringify(S)); }
 
@@ -278,11 +319,12 @@
   /* ---------- money maths ---------- */
   function calc(c){
     const hammer = num(c.hammer);
-    const comm = hammer * num(c.commPct) / 100;
+    const comm = hammer > 0 ? Math.max(hammer * num(c.commPct) / 100, num(c.minComm)) : 0;
     const admin = hammer > 0 ? num(c.adminFee) : 0;
     const vat = (c.vatOnComm ? (comm + admin) * VAT : 0) + (c.vatOnHammer ? hammer * VAT : 0);
     const buyFees = comm + admin + vat;
-    const costs = (c.costs||[]).reduce((t,x) => t + num(x.amount), 0);
+    // Planned costs on a car you're only watching aren't money spent yet.
+    const costs = (hammer > 0 || owned(c)) ? (c.costs||[]).reduce((t,x) => t + num(x.amount), 0) : 0;
     const allIn = hammer + buyFees + costs;
     const sold = c.status === 'Sold' && has(c.salePrice);
     const profit = sold ? num(c.salePrice) - allIn : null;
@@ -293,7 +335,31 @@
     const toSell = days(c.listDate, c.saleDate);
     return { hammer, comm, admin, vat, buyFees, costs, allIn, sold, profit, roi, pctRetail, expectedProfit, held, toSell };
   }
-  const owned = c => ['Bought','Fixing','Listed','Sold'].includes(c.status);
+  function owned(c){ return ['Bought','Fixing','Listed','Sold'].includes(c.status); }
+  const auctionBy = name => S.auctions.find(a => a.name === name);
+  const feeText = a => !a ? '' : (a.commPct || a.minComm || a.adminFee
+      ? `${a.commPct}% commission${a.minComm ? ' (min ' + R(a.minComm) + ')' : ''} + ${R(a.adminFee)} admin${a.vatOnFees ? ' + VAT on fees' : ''}`
+      : 'No buying fees') + (a.storagePerDay ? ` · storage ${R(a.storagePerDay)}/day after ${a.freeDays} days` : '') + (a.payDays ? ` · pay within ${a.payDays} day${a.payDays == 1 ? '' : 's'}` : '');
+
+  // Highest hammer bid that still leaves `profit` after fees, costs and buffer.
+  function maxBid({ sale, profit, commPct, minComm, admin, vatFees, vatHammer, paper, repairs, buffer }){
+    const vc = vatFees ? VAT : 0, vh = vatHammer ? VAT : 0, pct = commPct / 100;
+    const room = sale - profit - admin * (1 + vc) - paper - repairs - buffer;
+    let H = room / (1 + pct * (1 + vc) + vh);
+    if (H * pct < minComm) H = (room - minComm * (1 + vc)) / (1 + vh);
+    H = Math.max(0, H);
+    const fees = H > 0 ? Math.max(H * pct, minComm) * (1 + vc) + admin * (1 + vc) + H * vh : 0;
+    return { H, fees, allIn: H + fees + paper + repairs };
+  }
+  function suggestFor(c){
+    if (!has(c.retail)) return null;
+    const st = S.settings, personal = c.purpose === 'personal';
+    const blind = c.inspected === 'no';
+    const r = maxBid({ sale: num(c.retail) * (personal ? 1 : st.sellPct / 100), profit: personal ? 0 : st.targetProfit,
+      commPct:num(c.commPct), minComm:num(c.minComm), admin:num(c.adminFee), vatFees:!!c.vatOnComm, vatHammer:!!c.vatOnHammer,
+      paper:st.paperwork, repairs:st.repairs, buffer: blind ? st.bufferBlind : st.buffer });
+    return { ...r, H: Math.floor(r.H / 500) * 500, blind, personal };
+  }
 
   /* ---------- tabs ---------- */
   $('#nav').addEventListener('click', e => {
@@ -381,12 +447,26 @@
   $('#addCar').onclick = () => openEdit(null);
   $('#cancelEdit').onclick = () => { closeEdit(); renderCars(); };
 
+  function fillAuctionSelect(sel, current){
+    const names = S.auctions.map(a => a.name);
+    if (current && !names.includes(current)) names.push(current);
+    sel.innerHTML = names.map(n => `<option ${n === current ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  }
   function blankCar(){
-    const st = S.settings;
+    const st = S.settings, a = S.auctions[0] || {};
     return { id:uid(), status:'Watching', purpose:'flip', gearbox:'Manual', code:'Code 2', source:'Unknown', inspected:'no',
-      commPct:st.commPct, adminFee:st.adminFee, vatOnComm:st.vatOnComm, vatOnHammer:false,
+      auction:a.name, commPct:a.commPct, minComm:a.minComm, adminFee:a.adminFee, vatOnComm:a.vatOnFees, vatOnHammer:false,
       costs:[{type:'Transfer & registration', amount:st.paperwork, note:'Transfer, roadworthy, licence (estimate)'}] };
   }
+  function applyAuction(name){
+    const a = auctionBy(name); if (!a) return;
+    form.commPct.value = a.commPct; form.minComm.value = a.minComm || ''; form.adminFee.value = a.adminFee; form.vatOnComm.checked = !!a.vatOnFees;
+  }
+  function showAuctionFees(){
+    const a = auctionBy(form.auction.value);
+    $('#auctionFees').innerHTML = a ? esc(feeText(a)) + (a.verified ? ' <span class="tag ok">confirmed</span>' : ' <span class="tag unv">unconfirmed</span>') : 'Not in your auction list — fees entered by hand.';
+  }
+  form.auction.addEventListener('change', () => { applyAuction(form.auction.value); showAuctionFees(); liveSummary(); });
   function openEdit(id){
     const c = id ? S.cars.find(x => x.id === id) : blankCar();
     if (!c) return;
@@ -394,12 +474,15 @@
     $('#listCard').classList.add('hidden'); $('#editCard').classList.remove('hidden');
     $('#editTitle').textContent = id ? 'Edit car' : 'Add car';
     $('#delCar').classList.toggle('hidden', !id); $('#dupCar').classList.toggle('hidden', !id);
+    fillAuctionSelect(form.auction, c.auction);
     for (const el of form.elements) {
       if (!el.name) continue;
       if (el.type === 'checkbox') el.checked = !!c[el.name];
       else el.value = c[el.name] ?? '';
     }
     form.dataset.id = c.id;
+    $('#quickText').value = ''; $('#quickMsg').textContent = '';
+    showAuctionFees();
     renderCostLines(c.costs || []);
     liveSummary();
     window.scrollTo(0,0);
@@ -449,6 +532,22 @@
         : k.pctRetail <= 75 ? `<div class="warnbox">Bought at ${p}% of retail (incl. fees) — thin margin once repairs come in.</div>`
         : `<div class="badbox">Bought at ${p}% of retail (incl. fees) — hard to make money on this.</div>`);
     }
+    const sg = suggestFor(c);
+    if (sg && !k.hammer) {
+      const why = sg.personal ? `so you don't pay more than it's worth (fees, ${R(S.settings.paperwork)} paperwork, ${R(S.settings.repairs)} repairs and a ${R(sg.blind ? S.settings.bufferBlind : S.settings.buffer)} buffer)`
+        : `to sell at ${S.settings.sellPct}% of retail and make ${R(S.settings.targetProfit)} after fees, ${R(S.settings.paperwork)} paperwork, ${R(S.settings.repairs)} repairs and a ${R(sg.blind ? S.settings.bufferBlind : S.settings.buffer)} ${sg.blind ? 'blind-buy ' : ''}buffer`;
+      $('#suggestBox').innerHTML = `<div class="suggest"><div><b>Suggested max bid: <span class="amt">${R(sg.H)}</span></b><div class="note">${why}.</div></div>
+        <button type="button" class="small" id="useSuggest">Use this</button></div>`;
+      $('#useSuggest').onclick = () => { form.maxBid.value = sg.H; liveSummary(); };
+      if (has(c.currentBid) && num(c.currentBid) > sg.H) flags.push(`<div class="badbox">Current bid ${R(num(c.currentBid))} is already above the suggested max of ${R(sg.H)}.</div>`);
+      else if (has(c.currentBid)) flags.push(`<div class="okbox">Current bid ${R(num(c.currentBid))} — still ${R(sg.H - num(c.currentBid))} of room under the suggested max.</div>`);
+    } else $('#suggestBox').innerHTML = '';
+    const ah = auctionBy(c.auction);
+    if (ah && c.closes && !k.hammer && (ah.payDays || ah.storagePerDay)) {
+      const d = new Date(c.closes); d.setDate(d.getDate() + num(ah.payDays));
+      flags.push(`<div class="note">If you win: pay by about <b>${d.toLocaleDateString('en-ZA', {weekday:'short', day:'numeric', month:'short'})}</b>${ah.storagePerDay ? `, then storage ${R(ah.storagePerDay)}/day after ${ah.freeDays} days` : ''}. Have the money ready.</div>`);
+    }
+    if (ah && !ah.verified && c.purpose !== 'personal') flags.push(`<div class="note">${esc(ah.name)} fees are unconfirmed — check them in Settings.</div>`);
     if (has(c.maxBid) && k.hammer > num(c.maxBid)) flags.push(`<div class="badbox">Hammer price is ${R(k.hammer - num(c.maxBid))} over your max bid.</div>`);
     if (c.purpose !== 'personal') {
       if (c.code === 'Code 3' || c.code === 'Code 4') flags.push(`<div class="badbox">${esc(c.code)}: rebuilt/scrap. Harder to register, insure and resell.</div>`);
@@ -458,6 +557,62 @@
     if (k.sold && k.roi != null) flags.push(`<div class="note">Return on money spent: <b>${k.roi.toFixed(1)}%</b>.</div>`);
     $('#liveSummary').innerHTML = lines.join('') + (flags.length ? '<div class="grid" style="margin-top:10px">' + flags.join('') + '</div>' : '');
   }
+
+  function parsePaste(text){
+    const out = {}, found = [];
+    const t = text.replace(/\u00a0/g, ' ');
+    const toNum = v => v ? parseFloat(v.replace(/[\s,]/g, '')) : NaN;
+    const url = (t.match(/https?:\/\/[^\s"'<>]+/) || [])[0];
+    if (url) {
+      out.link = url; found.push('link');
+      const host = url.toLowerCase();
+      const a = S.auctions.find(a => (a.domains || '').split(/\s+/).filter(Boolean).some(d => host.includes(d)));
+      if (a) { out.auction = a.name; found.push('auction house'); }
+      const m = url.match(/\/item\/([A-Za-z0-9]+)/) || url.match(/[?&](?:lot|id)=([A-Za-z0-9]+)/i);
+      if (m) { out.lot = m[1].toUpperCase(); found.push('lot'); }
+    }
+    if (!out.auction) { const a = S.auctions.find(a => a.name !== 'Other auction' && new RegExp('\\b' + a.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(t)); if (a) { out.auction = a.name; found.push('auction house'); } }
+    const lines = t.split(/\n+/).map(l => l.trim()).filter(Boolean);
+    const title = lines.find(l => /^(19[5-9]\d|20[0-4]\d)\s+[A-Za-z]/.test(l) && l.length < 90);
+    if (title) {
+      const m = title.match(/^(\d{4})\s+(.+)$/);
+      out.year = m[1];
+      out.model = m[2].toLowerCase().replace(/\b([a-z])/g, c => c.toUpperCase()).replace(/\bA\/t\b/i, 'A/T').replace(/\bM\/t\b/i, 'M/T').replace(/\b(bmw|vw|gti|tsi|tdi|amg|suv)\b/gi, x => x.toUpperCase());
+      found.push('year & model');
+    }
+    if (/\bA\/T\b|automatic|\bauto\b|\bDSG\b|\bCVT\b/i.test(title || t)) { out.gearbox = 'Automatic'; found.push('gearbox'); }
+    else if (/\bM\/T\b|\bmanual\b/i.test(title || t)) { out.gearbox = 'Manual'; found.push('gearbox'); }
+    let m;
+    if ((m = t.match(/retail\s*value\s*:?\s*R\s*([\d][\d ,]*)/i))) { out.retail = toNum(m[1]); found.push('retail value'); }
+    if ((m = t.match(/(?:mileage|odometer|kilometres|km)\s*:?\s*\n?\s*([\d][\d ,]{2,})/i))) { out.km = toNum(m[1]); found.push('mileage'); }
+    if ((m = t.match(/\bcode\s*([234])\b/i))) { out.code = 'Code ' + m[1]; found.push('code'); }
+    if ((m = t.match(/(?:current|highest|winning|leading)\s*bid\s*:?\s*\n?\s*R\s*([\d][\d ,]*)/i))) { out.currentBid = toNum(m[1]); found.push('current bid'); }
+    if (!out.lot && (m = t.match(/#\s*\n?\s*([A-Z0-9]{6,12})\b/))) { out.lot = m[1]; found.push('lot'); }
+    const extra = [];
+    if ((m = t.match(/starts?\s*:?\s*\n?\s*(yes|no)\b/i))) extra.push('Starts: ' + m[1]);
+    if ((m = t.match(/\bkeys?\s*:?\s*\n?\s*(yes|no)\b/i))) extra.push('Key: ' + m[1]);
+    if ((m = t.match(/\b(?:drives|runs)\s*:?\s*\n?\s*(yes|no)\b/i))) extra.push('Drives: ' + m[1]);
+    if ((m = t.match(/(GoBid|Aucor|WeBuyCars)\s+([A-Z][A-Za-z ]+\([^)\n]+\))/))) extra.push('Location: ' + m[2]);
+    if (/repossess|bank\s*repo|\bMFC\b|wesbank/i.test(t)) { out.source = 'Bank repo'; found.push('source'); }
+    else if (/\bfleet\b/i.test(t)) { out.source = 'Fleet'; found.push('source'); }
+    else if (/salvage|insurance/i.test(t)) { out.source = 'Insurance / salvage'; found.push('source'); }
+    if (/dekra|condition report|inspection report/i.test(t)) { out.inspected = 'report'; found.push('report'); }
+    if (extra.length) { out.extra = extra.join(' · '); found.push(extra.map(e => e.split(':')[0].toLowerCase()).join(', ')); }
+    return { out, found };
+  }
+  $('#quickFill').onclick = () => {
+    const txt = $('#quickText').value.trim();
+    if (!txt) { $('#quickMsg').textContent = 'Paste a link or the page text first.'; return; }
+    const { out, found } = parsePaste(txt);
+    if (out.auction) { fillAuctionSelect(form.auction, out.auction); applyAuction(out.auction); }
+    for (const [k, v] of Object.entries(out)) {
+      if (k === 'extra' || k === 'auction' || v == null || (typeof v === 'number' && !isFinite(v))) continue;
+      if (form[k]) form[k].value = v;
+    }
+    if (out.extra && !form.notes.value.includes(out.extra)) form.notes.value = (form.notes.value ? form.notes.value + '\n' : '') + out.extra;
+    showAuctionFees(); liveSummary();
+    $('#quickMsg').textContent = found.length ? 'Filled: ' + found.join(', ') + '. Check everything before saving.' : 'Couldn\'t recognise anything — fill it in by hand.';
+  };
 
   form.addEventListener('submit', e => {
     e.preventDefault();
@@ -483,26 +638,27 @@
   function initCalc(){
     if (!calcInit) {
       const st = S.settings;
-      $('#cProfit').value = st.targetProfit; $('#cComm').value = st.commPct; $('#cAdmin').value = st.adminFee;
-      $('#cPaper').value = st.paperwork; $('#cBuffer').value = st.buffer; $('#cRepairs').value = 5000; $('#cVatComm').checked = st.vatOnComm;
+      fillAuctionSelect($('#cAuction'), S.auctions[0] && S.auctions[0].name);
+      const apply = () => { const a = auctionBy($('#cAuction').value); if (!a) return;
+        $('#cComm').value = a.commPct; $('#cMinComm').value = a.minComm || ''; $('#cAdmin').value = a.adminFee; $('#cVatComm').checked = !!a.vatOnFees; };
+      apply(); $('#cAuction').onchange = () => { apply(); runCalc(); };
+      $('#cProfit').value = st.targetProfit; $('#cPaper').value = st.paperwork; $('#cBuffer').value = st.buffer; $('#cRepairs').value = st.repairs;
+      $('#cRetail').oninput = () => { if (!$('#cSale').dataset.touched) $('#cSale').value = Math.round(num($('#cRetail').value) * st.sellPct / 100) || ''; };
+      $('#cSale').oninput = () => { $('#cSale').dataset.touched = '1'; };
       $('#calcForm').addEventListener('input', runCalc); $('#calcForm').addEventListener('change', runCalc);
       calcInit = true;
     }
     runCalc();
   }
   function runCalc(){
-    const sale = num($('#cSale').value), profit = num($('#cProfit').value), commPct = num($('#cComm').value) / 100;
+    const sale = num($('#cSale').value), profit = num($('#cProfit').value), commPct = num($('#cComm').value) / 100, minComm = num($('#cMinComm').value);
     const admin = num($('#cAdmin').value), paper = num($('#cPaper').value), rep = num($('#cRepairs').value), buf = num($('#cBuffer').value);
     const retail = num($('#cRetail').value);
     const vc = $('#cVatComm').checked ? VAT : 0, vh = $('#cVatHammer').checked ? VAT : 0;
     if (!sale) { $('#calcOut').innerHTML = '<p class="muted">Enter a realistic selling price to see your maximum bid.</p>'; return; }
-    // allIn = H + H*comm*(1+vc) + H*vh + admin*(1+vc) + paper + rep + buf ; want sale - allIn >= profit
-    const fixed = admin * (1 + vc) + paper + rep + buf;
-    const factor = 1 + commPct * (1 + vc) + vh;
-    const maxH = Math.max(0, (sale - profit - fixed) / factor);
-    const maxHNoBuf = Math.max(0, (sale - profit - fixed + buf) / factor);
-    const fees = maxH * commPct * (1 + vc) + maxH * vh + admin * (1 + vc);
-    const allIn = maxH + fees + paper + rep;
+    const args = { sale, profit, commPct: commPct * 100, minComm, admin, vatFees: !!vc, vatHammer: !!vh, paper, repairs: rep };
+    const { H: maxH, fees, allIn } = maxBid({ ...args, buffer: buf });
+    const maxHNoBuf = maxBid({ ...args, buffer: 0 }).H;
     let pctNote = '';
     if (retail) {
       const p = (maxH + fees) / retail * 100;
@@ -526,15 +682,49 @@
   }
 
   /* ---------- settings / backup ---------- */
+  const AH_FIELDS = [['name','Name','text'],['commPct','Commission (%)','number'],['minComm','Minimum commission (R)','number'],['adminFee','Admin / doc fee (R)','number'],
+    ['payDays','Days to pay after winning','number'],['storagePerDay','Storage per day (R)','number'],['freeDays','Free storage days','number'],
+    ['domains','Website (for link detection)','text'],['notes','Notes / where the fees come from','text']];
   function renderSettings(){
     const st = S.settings;
-    $('#sComm').value = st.commPct; $('#sAdmin').value = st.adminFee; $('#sPaper').value = st.paperwork;
-    $('#sProfit').value = st.targetProfit; $('#sBuffer').value = st.buffer; $('#sVatComm').checked = st.vatOnComm;
-    $('#savedMsg').textContent = '';
+    $('#sProfit').value = st.targetProfit; $('#sSellPct').value = st.sellPct; $('#sPaper').value = st.paperwork;
+    $('#sRepairs').value = st.repairs; $('#sBuffer').value = st.buffer; $('#sBufferBlind').value = st.bufferBlind;
+    $('#savedMsg').textContent = ''; $('#ahMsg').textContent = '';
+    renderAuctions();
   }
+  function renderAuctions(openIdx){
+    $('#ahList').innerHTML = S.auctions.map((a, i) => `<details class="ah" data-i="${i}" ${i === openIdx ? 'open' : ''}>
+      <summary>${esc(a.name)} ${a.verified ? '<span class="tag ok">confirmed</span>' : '<span class="tag unv">unconfirmed</span>'}
+        <div class="feeline">${esc(feeText(a))}</div></summary>
+      <div class="grid g2" style="margin-top:10px">
+        ${AH_FIELDS.map(([f, l, ty]) => `<label>${l} <input data-f="${f}" type="${ty}" ${ty === 'number' ? 'step="any"' : ''} value="${esc(a[f] ?? '')}"></label>`).join('')}
+        <label><input data-f="vatOnFees" type="checkbox" ${a.vatOnFees ? 'checked' : ''}> Add 15% VAT on commission &amp; admin</label>
+        <label><input data-f="verified" type="checkbox" ${a.verified ? 'checked' : ''}> <b>Confirmed</b> — I checked these against their terms</label>
+      </div>
+      <div class="row" style="margin-top:8px"><span class="spacer"></span><button class="small danger" data-delah="${i}">Remove</button></div>
+    </details>`).join('');
+  }
+  $('#ahList').addEventListener('change', e => {
+    const el = e.target, box = el.closest('.ah'); if (!box || !el.dataset.f) return;
+    const i = +box.dataset.i, a = S.auctions[i], f = el.dataset.f;
+    const old = a.name;
+    a[f] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? num(el.value) : el.value.trim();
+    if (f === 'name' && !a.name) a.name = old;
+    if (f === 'name' && old !== a.name) S.cars.forEach(c => { if (c.auction === old) c.auction = a.name; });
+    save(); calcInit = false; renderAuctions(i); $('#ahMsg').textContent = 'Saved. New cars use these fees; cars already bought keep the fees they were bought with.';
+  });
+  $('#ahList').addEventListener('click', e => {
+    const i = e.target.dataset.delah; if (i == null) return;
+    if (!confirm(`Remove ${S.auctions[i].name} from your list? Cars already saved keep their fees.`)) return;
+    S.auctions.splice(+i, 1); save(); calcInit = false; renderAuctions();
+  });
+  $('#addAh').onclick = () => {
+    S.auctions.push({ name:'New auction house', domains:'', commPct:10, minComm:0, adminFee:3000, vatOnFees:true, storagePerDay:0, freeDays:0, payDays:2, verified:false, notes:'' });
+    save(); calcInit = false; renderAuctions(S.auctions.length - 1);
+  };
   $('#saveSettings').onclick = () => {
-    S.settings = { commPct:num($('#sComm').value), adminFee:num($('#sAdmin').value), paperwork:num($('#sPaper').value),
-      targetProfit:num($('#sProfit').value), buffer:num($('#sBuffer').value), vatOnComm:$('#sVatComm').checked };
+    S.settings = { ...S.settings, targetProfit:num($('#sProfit').value), sellPct:num($('#sSellPct').value) || 92, paperwork:num($('#sPaper').value),
+      repairs:num($('#sRepairs').value), buffer:num($('#sBuffer').value), bufferBlind:num($('#sBufferBlind').value) };
     save(); calcInit = false; $('#savedMsg').textContent = 'Saved.';
   };
   function download(name, text, type){
@@ -549,7 +739,7 @@
       const d = JSON.parse(await f.text());
       if (!d || !Array.isArray(d.cars)) throw new Error('Not a Car Flips backup');
       if (!confirm(`Replace current data with ${d.cars.length} cars from this backup?`)) return;
-      S = { cars:d.cars, settings:{...DEFAULTS, ...(d.settings||{})} }; save(); alert('Restored.'); showTab('dash');
+      S = normalise(d); save(); calcInit = false; alert('Restored.'); showTab('dash');
     } catch(err) { alert('Could not restore: ' + err.message); }
     e.target.value = '';
   };
@@ -561,15 +751,15 @@
         c.asking,c.salePrice,c.saleDate,k.profit != null ? k.profit.toFixed(0) : '',k.roi != null ? k.roi.toFixed(1) : '',k.held ?? '',c.notes].map(q).join(','); });
     download(`car-flips-${today()}.csv`, [head.join(','), ...rows].join('\n'), 'text/csv');
   };
-  $('#wipe').onclick = () => { if (confirm('Delete ALL cars and settings? Download a backup first if unsure.')) { S = { cars:[], settings:{...DEFAULTS} }; save(); showTab('dash'); } };
+  $('#wipe').onclick = () => { if (confirm('Delete ALL cars and settings? Download a backup first if unsure.')) { S = normalise({}); save(); calcInit = false; showTab('dash'); } };
   $('#loadExample').onclick = () => {
     const d = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return x.toISOString().slice(0,10); };
     S.cars.push(
       { id:uid(), year:'2007', model:'Mini Cooper A/T', km:'155914', gearbox:'Automatic', code:'Code 2', purpose:'personal', status:'Watching',
-        auction:'GoBid', lot:'LXVMVWEJ', source:'Unknown', inspected:'no', retail:'83100', maxBid:'31000', commPct:10, adminFee:3000, vatOnComm:true,
+        auction:'GoBid', lot:'LXVMVWEJ', link:'https://www.gobid.co.za/item/LXVMVWEJ', source:'Unknown', inspected:'no', retail:'83100', maxBid:'31000', commPct:10, minComm:0, adminFee:3000, vatOnComm:true,
         costs:[], notes:'Example: blind buy, risky gearbox and timing chain. Max R31k (R35k if branch confirms it drives).', updated:new Date().toISOString() },
       { id:uid(), year:'2016', model:'Toyota Etios 1.5 Xs (example)', km:'120000', gearbox:'Manual', code:'Code 2', purpose:'flip', status:'Sold',
-        auction:'Aucor', source:'Fleet', inspected:'viewed', retail:'110000', maxBid:'62000', buyDate:d(40), hammer:'60000', commPct:10, adminFee:3000, vatOnComm:true,
+        auction:'Aucor', source:'Fleet', inspected:'viewed', retail:'110000', maxBid:'62000', buyDate:d(40), hammer:'60000', commPct:10, minComm:0, adminFee:2600, vatOnComm:true,
         costs:[{type:'Transfer & registration',amount:'1800',note:''},{type:'Roadworthy',amount:'900',note:''},{type:'Service',amount:'2800',note:''},{type:'Valet / detailing',amount:'900',note:''}],
         asking:'95000', listDate:d(30), salePrice:'92000', saleDate:d(12), notes:'Example: sold in 18 days via Facebook Marketplace.', updated:new Date().toISOString() }
     );

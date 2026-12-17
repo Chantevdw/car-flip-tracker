@@ -17,20 +17,28 @@ To see how it works, open **Settings → Add example cars**.
 
 ## What it does
 
-- **Cars** — details, auction house and lot, source (bank repo, fleet, …), whether
-  you viewed it or had a condition/DEKRA report, retail value and your max bid.
-- **Costs** — hammer price, buyer's commission, admin fee and VAT, plus repairs,
-  transfer, roadworthy, tyres, valet, storage, etc.
-- **Live warnings** — % of retail paid, over your max bid, Code 3/4, blind buy.
+- **Quick fill** — paste a GoBid/Aucor link, or copy the whole listing page
+  (press and hold → Select all → Copy) and paste it. It fills in year, model,
+  gearbox, mileage, code, retail value, current bid, lot, auction house, and
+  notes like *Starts* and *Key*. Anything it can't read stays blank.
+- **Auction houses & fees** — pick the auction house and its commission,
+  minimum commission, admin fee, VAT, payment deadline and storage fill in.
+  Presets for GoBid, Aucor, Michael James, WeBuyCars, other auctions and
+  private sales; edit them in **Settings** and tick **Confirmed** once checked.
+- **Suggested max bid** — from the retail value, your target profit, sell %,
+  paperwork, repairs and a bigger buffer for blind buys. Warns when the current
+  bid is already past it.
+- **Costs** — hammer, fees and VAT, plus repairs, transfer, roadworthy, tyres,
+  valet, storage, etc.
 - **Personal vs Flip** — personal cars are tracked but kept out of profit stats.
 - **Dashboard** — total and average profit, return, days to sell, money tied up,
   auctions won vs lost.
-- **Bid calculator** — works backwards from your selling price and target profit
-  to the highest hammer bid, after fees, paperwork, repairs and a risk buffer.
-- **Settings** — default fees, backup/restore, CSV export.
+- **Bid calculator** — choose an auction house and enter a retail value to get
+  the highest hammer bid that still leaves your profit.
+- **Settings** — auction fees, your flipping rules, backup/restore, CSV export.
 
-> Fee defaults (10% commission, R3 000 admin, VAT on fees) are estimates —
-> set them to each auction house's actual terms.
+> Fee presets are placeholders except Aucor's (10% + R2 600 doc fee + VAT, from
+> one catalogue). Confirm each auction house's terms before relying on them.
 
 ## Moving data between devices
 
