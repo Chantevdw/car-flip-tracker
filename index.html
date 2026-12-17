@@ -575,10 +575,20 @@
       if (a) { out.auction = a.name; found.push('auction house'); }
       const m = url.match(/\/item\/([A-Za-z0-9]+)/) || url.match(/[?&](?:lot|id)=([A-Za-z0-9]+)/i);
       if (m) { out.lot = m[1].toUpperCase(); found.push('lot'); }
+      // GoBid-style links carry the car in the address: /item/lxvmvwej-2007-mini-cooper-at
+      const slug = (url.match(/\/item\/[A-Za-z0-9]+-((?:19[5-9]\d|20[0-4]\d)-[a-z0-9-]+)/i) || [])[1];
+      if (slug) {
+        const parts = slug.toLowerCase().split('-').filter(Boolean);
+        out.slugYear = parts[0];
+        const last = parts[parts.length - 1];
+        if (last === 'at' || last === 'auto') { out.gearbox = 'Automatic'; parts[parts.length - 1] = 'a/t'; }
+        else if (last === 'mt' || last === 'manual') { out.gearbox = 'Manual'; parts[parts.length - 1] = 'm/t'; }
+        out.slugTitle = parts.join(' ').replace(/\b(\d) (\d)\b/g, '$1.$2'); // engine size: 1-5 → 1.5
+      }
     }
     if (!out.auction) { const a = S.auctions.find(a => a.name !== 'Other auction' && new RegExp('\\b' + a.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(t)); if (a) { out.auction = a.name; found.push('auction house'); } }
     const lines = t.split(/\n+/).map(l => l.trim()).filter(Boolean);
-    let title = lines.find(l => /^(19[5-9]\d|20[0-4]\d)\s+[A-Za-z]/.test(l) && l.length < 90);
+    let title = lines.find(l => !/^https?:/.test(l) && /^(19[5-9]\d|20[0-4]\d)\s+[A-Za-z]/.test(l) && l.length < 90);
     if (!title) {
       // Page copied as one long line: take the YEAR + UPPER-CASE title, stopping at the next word that isn't part of it.
       const m = t.match(/\b(19[5-9]\d|20[0-4]\d)\s+([A-Z][A-Z0-9][A-Z0-9.\-\/]*(?![a-z])(?:\s+[A-Z0-9][A-Z0-9.\-\/]*(?![a-z]))*)/);
@@ -587,13 +597,16 @@
         title = m[1] + ' ' + (cut > 0 ? words.slice(0, cut) : words).join(' ').replace(/\s+[A-Z]$/, '');
       }
     }
+    if (!title && out.slugTitle) title = out.slugTitle;
+    delete out.slugYear; delete out.slugTitle;
     if (title) {
       const m = title.match(/^(\d{4})\s+(.+)$/);
       out.year = m[1];
       out.model = m[2].toLowerCase().replace(/\b([a-z])/g, c => c.toUpperCase()).replace(/\bA\/t\b/i, 'A/T').replace(/\bM\/t\b/i, 'M/T').replace(/\b(bmw|vw|gti|tsi|tdi|amg|suv)\b/gi, x => x.toUpperCase());
       found.push('year & model');
     }
-    if (/\bA\/T\b|automatic|\bauto\b|\bDSG\b|\bCVT\b/i.test(title || t)) { out.gearbox = 'Automatic'; found.push('gearbox'); }
+    if (out.gearbox) found.push('gearbox');
+    else if (/\bA\/T\b|automatic|\bauto\b|\bDSG\b|\bCVT\b/i.test(title || t)) { out.gearbox = 'Automatic'; found.push('gearbox'); }
     else if (/\bM\/T\b|\bmanual\b/i.test(title || t)) { out.gearbox = 'Manual'; found.push('gearbox'); }
     let m;
     if ((m = t.match(/retail\s*value\s*:?\s*R\s*([\d][\d ,]*)/i))) { out.retail = toNum(m[1]); found.push('retail value'); }
