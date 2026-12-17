@@ -37,8 +37,10 @@ To see how it works, open **Settings → Add example cars**.
   the highest hammer bid that still leaves your profit.
 - **Settings** — auction fees, your flipping rules, backup/restore, CSV export.
 
-> Fee presets are placeholders except Aucor's (10% + R2 600 doc fee + VAT, from
-> one catalogue). Confirm each auction house's terms before relying on them.
+> GoBid's preset comes from GoBid's own invoice calculator: 5% buyer's premium,
+> R3 050 document + R310 admin fee, and 15% VAT on the bid *and* the fees
+> (paying cash adds 2%). Aucor's (10% + R2 600 + VAT) is from one catalogue.
+> The rest are placeholders — confirm them before relying on them.
 
 ## Moving data between devices
 

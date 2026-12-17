@@ -276,11 +276,12 @@
   const STATUSES = ['Watching','Bought','Fixing','Listed','Sold','Lost','Passed'];
   const COST_TYPES = ['Repairs','Service','Tyres','Valet / detailing','Transfer & registration','Roadworthy','Licence','Towing / transport','Storage','Advertising','Other'];
   const VAT = 0.15;
+  const PRESET_VERSION = 2;
   const DEFAULTS = { paperwork:3000, repairs:5000, targetProfit:12000, sellPct:92, buffer:8000, bufferBlind:15000 };
   // Fee presets. Only figures we could find a source for are noted; everything else is a placeholder to confirm.
   const PRESET_AUCTIONS = [
-    { name:'GoBid', domains:'gobid.co.za', commPct:10, minComm:0, adminFee:3000, vatOnFees:true, storagePerDay:0, freeDays:0, payDays:2, verified:false,
-      notes:'Placeholder figures — check the fees on the listing / GoBid terms and correct.' },
+    { name:'GoBid', domains:'gobid.co.za', commPct:5, minComm:0, adminFee:3360, vatOnFees:true, vatOnHammer:true, storagePerDay:0, freeDays:0, payDays:2, verified:true,
+      notes:"From GoBid's own invoice calculator (Dec 2026): 5% buyer's premium, R3 050 document + R310 admin fee, 15% VAT on bid and fees. Paying cash adds 2%. VAT on the bid may differ per lot — check each listing's calculator." },
     { name:'Aucor', domains:'aucor.com', commPct:10, minComm:0, adminFee:2600, vatOnFees:true, storagePerDay:0, freeDays:0, payDays:2, verified:false,
       notes:'10% + R2 600 doc fee + VAT seen in one Aucor catalogue — confirm for each sale.' },
     { name:'Michael James', domains:'michaeljames', commPct:10, minComm:0, adminFee:3000, vatOnFees:true, storagePerDay:0, freeDays:0, payDays:2, verified:false,
@@ -301,7 +302,11 @@
     return normalise({});
   }
   function normalise(d){
-    return { cars: Array.isArray(d.cars) ? d.cars : [], settings:{...DEFAULTS, ...(d.settings||{})},
+    if (Array.isArray(d.auctions) && (d.presetVersion || 1) < PRESET_VERSION) {
+      const i = d.auctions.findIndex(a => a.name === 'GoBid' && !a.verified);
+      if (i >= 0) d.auctions[i] = JSON.parse(JSON.stringify(PRESET_AUCTIONS[0]));
+    }
+    return { presetVersion: PRESET_VERSION, cars: Array.isArray(d.cars) ? d.cars : [], settings:{...DEFAULTS, ...(d.settings||{})},
       auctions: Array.isArray(d.auctions) && d.auctions.length ? d.auctions : JSON.parse(JSON.stringify(PRESET_AUCTIONS)) };
   }
   function save(){ localStorage.setItem(KEY, JSON.stringify(S)); }
@@ -338,7 +343,7 @@
   function owned(c){ return ['Bought','Fixing','Listed','Sold'].includes(c.status); }
   const auctionBy = name => S.auctions.find(a => a.name === name);
   const feeText = a => !a ? '' : (a.commPct || a.minComm || a.adminFee
-      ? `${a.commPct}% commission${a.minComm ? ' (min ' + R(a.minComm) + ')' : ''} + ${R(a.adminFee)} admin${a.vatOnFees ? ' + VAT on fees' : ''}`
+      ? `${a.commPct}% commission${a.minComm ? ' (min ' + R(a.minComm) + ')' : ''} + ${R(a.adminFee)} admin${a.vatOnFees && a.vatOnHammer ? ' + VAT on bid & fees' : a.vatOnFees ? ' + VAT on fees' : a.vatOnHammer ? ' + VAT on bid' : ''}`
       : 'No buying fees') + (a.storagePerDay ? ` · storage ${R(a.storagePerDay)}/day after ${a.freeDays} days` : '') + (a.payDays ? ` · pay within ${a.payDays} day${a.payDays == 1 ? '' : 's'}` : '');
 
   // Highest hammer bid that still leaves `profit` after fees, costs and buffer.
@@ -455,12 +460,12 @@
   function blankCar(){
     const st = S.settings, a = S.auctions[0] || {};
     return { id:uid(), status:'Watching', purpose:'flip', gearbox:'Manual', code:'Code 2', source:'Unknown', inspected:'no',
-      auction:a.name, commPct:a.commPct, minComm:a.minComm, adminFee:a.adminFee, vatOnComm:a.vatOnFees, vatOnHammer:false,
+      auction:a.name, commPct:a.commPct, minComm:a.minComm, adminFee:a.adminFee, vatOnComm:a.vatOnFees, vatOnHammer:!!a.vatOnHammer,
       costs:[{type:'Transfer & registration', amount:st.paperwork, note:'Transfer, roadworthy, licence (estimate)'}] };
   }
   function applyAuction(name){
     const a = auctionBy(name); if (!a) return;
-    form.commPct.value = a.commPct; form.minComm.value = a.minComm || ''; form.adminFee.value = a.adminFee; form.vatOnComm.checked = !!a.vatOnFees;
+    form.commPct.value = a.commPct; form.minComm.value = a.minComm || ''; form.adminFee.value = a.adminFee; form.vatOnComm.checked = !!a.vatOnFees; form.vatOnHammer.checked = !!a.vatOnHammer;
   }
   function showAuctionFees(){
     const a = auctionBy(form.auction.value);
@@ -640,7 +645,7 @@
       const st = S.settings;
       fillAuctionSelect($('#cAuction'), S.auctions[0] && S.auctions[0].name);
       const apply = () => { const a = auctionBy($('#cAuction').value); if (!a) return;
-        $('#cComm').value = a.commPct; $('#cMinComm').value = a.minComm || ''; $('#cAdmin').value = a.adminFee; $('#cVatComm').checked = !!a.vatOnFees; };
+        $('#cComm').value = a.commPct; $('#cMinComm').value = a.minComm || ''; $('#cAdmin').value = a.adminFee; $('#cVatComm').checked = !!a.vatOnFees; $('#cVatHammer').checked = !!a.vatOnHammer; };
       apply(); $('#cAuction').onchange = () => { apply(); runCalc(); };
       $('#cProfit').value = st.targetProfit; $('#cPaper').value = st.paperwork; $('#cBuffer').value = st.buffer; $('#cRepairs').value = st.repairs;
       $('#cRetail').oninput = () => { if (!$('#cSale').dataset.touched) $('#cSale').value = Math.round(num($('#cRetail').value) * st.sellPct / 100) || ''; };
@@ -699,6 +704,7 @@
       <div class="grid g2" style="margin-top:10px">
         ${AH_FIELDS.map(([f, l, ty]) => `<label>${l} <input data-f="${f}" type="${ty}" ${ty === 'number' ? 'step="any"' : ''} value="${esc(a[f] ?? '')}"></label>`).join('')}
         <label><input data-f="vatOnFees" type="checkbox" ${a.vatOnFees ? 'checked' : ''}> Add 15% VAT on commission &amp; admin</label>
+        <label><input data-f="vatOnHammer" type="checkbox" ${a.vatOnHammer ? 'checked' : ''}> Add 15% VAT on the bid (hammer price)</label>
         <label><input data-f="verified" type="checkbox" ${a.verified ? 'checked' : ''}> <b>Confirmed</b> — I checked these against their terms</label>
       </div>
       <div class="row" style="margin-top:8px"><span class="spacer"></span><button class="small danger" data-delah="${i}">Remove</button></div>
@@ -719,7 +725,7 @@
     S.auctions.splice(+i, 1); save(); calcInit = false; renderAuctions();
   });
   $('#addAh').onclick = () => {
-    S.auctions.push({ name:'New auction house', domains:'', commPct:10, minComm:0, adminFee:3000, vatOnFees:true, storagePerDay:0, freeDays:0, payDays:2, verified:false, notes:'' });
+    S.auctions.push({ name:'New auction house', domains:'', commPct:10, minComm:0, adminFee:3000, vatOnFees:true, vatOnHammer:false, storagePerDay:0, freeDays:0, payDays:2, verified:false, notes:'' });
     save(); calcInit = false; renderAuctions(S.auctions.length - 1);
   };
   $('#saveSettings').onclick = () => {
@@ -756,8 +762,8 @@
     const d = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return x.toISOString().slice(0,10); };
     S.cars.push(
       { id:uid(), year:'2007', model:'Mini Cooper A/T', km:'155914', gearbox:'Automatic', code:'Code 2', purpose:'personal', status:'Watching',
-        auction:'GoBid', lot:'LXVMVWEJ', link:'https://www.gobid.co.za/item/LXVMVWEJ', source:'Unknown', inspected:'no', retail:'83100', maxBid:'31000', commPct:10, minComm:0, adminFee:3000, vatOnComm:true,
-        costs:[], notes:'Example: blind buy, risky gearbox and timing chain. Max R31k (R35k if branch confirms it drives).', updated:new Date().toISOString() },
+        auction:'GoBid', lot:'LXVMVWEJ', link:'https://www.gobid.co.za/item/LXVMVWEJ', source:'Unknown', inspected:'no', retail:'83100', maxBid:'27500', commPct:5, minComm:0, adminFee:3360, vatOnComm:true, vatOnHammer:true,
+        costs:[], notes:'Example: blind buy, risky gearbox and timing chain. Max R27.5k bid (≈R37k all-in with GoBid fees + VAT); R32k if branch confirms it drives.', updated:new Date().toISOString() },
       { id:uid(), year:'2016', model:'Toyota Etios 1.5 Xs (example)', km:'120000', gearbox:'Manual', code:'Code 2', purpose:'flip', status:'Sold',
         auction:'Aucor', source:'Fleet', inspected:'viewed', retail:'110000', maxBid:'62000', buyDate:d(40), hammer:'60000', commPct:10, minComm:0, adminFee:2600, vatOnComm:true,
         costs:[{type:'Transfer & registration',amount:'1800',note:''},{type:'Roadworthy',amount:'900',note:''},{type:'Service',amount:'2800',note:''},{type:'Valet / detailing',amount:'900',note:''}],
