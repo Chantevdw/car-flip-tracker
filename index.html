@@ -565,7 +565,7 @@
 
   function parsePaste(text){
     const out = {}, found = [];
-    const t = text.replace(/\u00a0/g, ' ');
+    const t = text.replace(/[\u00a0\u2000-\u200b\u202f\u205f\u3000]/g, ' ').replace(/\t/g, '  ');
     const toNum = v => v ? parseFloat(v.replace(/[\s,]/g, '')) : NaN;
     const url = (t.match(/https?:\/\/[^\s"'<>]+/) || [])[0];
     if (url) {
@@ -578,7 +578,15 @@
     }
     if (!out.auction) { const a = S.auctions.find(a => a.name !== 'Other auction' && new RegExp('\\b' + a.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(t)); if (a) { out.auction = a.name; found.push('auction house'); } }
     const lines = t.split(/\n+/).map(l => l.trim()).filter(Boolean);
-    const title = lines.find(l => /^(19[5-9]\d|20[0-4]\d)\s+[A-Za-z]/.test(l) && l.length < 90);
+    let title = lines.find(l => /^(19[5-9]\d|20[0-4]\d)\s+[A-Za-z]/.test(l) && l.length < 90);
+    if (!title) {
+      // Page copied as one long line: take the YEAR + UPPER-CASE title, stopping at the next word that isn't part of it.
+      const m = t.match(/\b(19[5-9]\d|20[0-4]\d)\s+([A-Z][A-Z0-9][A-Z0-9.\-\/]*(?![a-z])(?:\s+[A-Z0-9][A-Z0-9.\-\/]*(?![a-z]))*)/);
+      if (m) {
+        const words = m[2].split(/\s+/), cut = words.findIndex((w, i) => i > 0 && /^\d+$/.test(w));
+        title = m[1] + ' ' + (cut > 0 ? words.slice(0, cut) : words).join(' ').replace(/\s+[A-Z]$/, '');
+      }
+    }
     if (title) {
       const m = title.match(/^(\d{4})\s+(.+)$/);
       out.year = m[1];
@@ -608,7 +616,8 @@
   $('#quickFill').onclick = () => {
     const txt = $('#quickText').value.trim();
     if (!txt) { $('#quickMsg').textContent = 'Paste a link or the page text first.'; return; }
-    const { out, found } = parsePaste(txt);
+    let res; try { res = parsePaste(txt); } catch (err) { $('#quickMsg').textContent = 'Something went wrong reading that: ' + err.message; return; }
+    const { out, found } = res;
     if (out.auction) { fillAuctionSelect(form.auction, out.auction); applyAuction(out.auction); }
     for (const [k, v] of Object.entries(out)) {
       if (k === 'extra' || k === 'auction' || v == null || (typeof v === 'number' && !isFinite(v))) continue;
