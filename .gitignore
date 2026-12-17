@@ -1,0 +1,9 @@
+# Personal data — never commit backups or exports
+*-backup-*.json
+*.csv
+*.xlsx
+
+# OS / editor cruft
+Thumbs.db
+.DS_Store
+desktop.ini
